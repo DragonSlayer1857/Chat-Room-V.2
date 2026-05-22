@@ -1,0 +1,1446 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Global Chat Classroom Platform</title>
+    <link rel="icon" type="image/x-icon" href="https://ssl.gstatic.com/classroom/favicon.png">
+    
+    <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+    
+    <style>
+        body { 
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; 
+            margin: 0; 
+            padding: 0;
+            background-color: #202225; 
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+        }
+        
+        .app-container {
+            display: flex;
+            width: 1250px; /* Expanded slightly to account for the new active users bar */
+            height: 650px;
+            background: #36393f;
+            border-radius: 8px;
+            box-shadow: 0 4px 25px rgba(0,0,0,0.4);
+            overflow: hidden;
+            position: relative;
+        }
+
+        /* DISCORD-STYLE LEFT ACTIVITY BAR */
+        .discord-left-bar {
+            width: 75px;
+            background-color: #202225;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding-top: 15px;
+            gap: 12px;
+            border-right: 1px solid #18191c;
+            z-index: 15;
+        }
+
+        .discord-icon-btn {
+            width: 48px;
+            height: 48px;
+            border-radius: 50%;
+            background-color: #36393f;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            color: #25d366;
+            font-size: 1.4rem;
+            cursor: pointer;
+            transition: all 0.2s ease-in-out;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.2);
+        }
+        .discord-icon-btn:hover {
+            border-radius: 35%;
+            background-color: #7289da;
+            color: #ffffff;
+        }
+
+        /* VOICE HUB PANEL */
+        .voice-panel-box {
+            width: 60px;
+            background: #2f3136;
+            border-radius: 8px;
+            padding: 6px 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 8px;
+            margin-top: 10px;
+            border: 1px solid #202225;
+        }
+        .voice-title {
+            font-size: 0.65rem;
+            color: #b9bbbe;
+            text-transform: uppercase;
+            font-weight: bold;
+            letter-spacing: 0.5px;
+            text-align: center;
+        }
+        .voice-action-btn {
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            border: none;
+            background: #4f545c;
+            color: #fff;
+            font-size: 1rem;
+            cursor: pointer;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            transition: background 0.2s;
+        }
+        .voice-action-btn.active-call { background: #43b581; }
+        .voice-action-btn.muted { background: #f04747; }
+        .voice-action-btn:hover { opacity: 0.9; }
+
+        .voice-users-list {
+            width: 85%;
+            max-height: 200px;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+            margin-top: 5px;
+        }
+        .voice-user-tag {
+            font-size: 0.65rem;
+            color: #8e9297;
+            background: #202225;
+            padding: 2px 4px;
+            border-radius: 3px;
+            text-align: center;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .voice-user-tag.talking {
+            color: #43b581;
+            border: 1px solid #43b581;
+            font-weight: bold;
+        }
+
+        /* TEXT INTERMEDIATE SIDEBAR */
+        .sidebar {
+            width: 22%;
+            background-color: #2f3136;
+            color: #dcddde;
+            display: flex;
+            flex-direction: column;
+            z-index: 10;
+        }
+
+        .sidebar-header {
+            background-color: #2f3136;
+            padding: 15px;
+            font-size: 0.95rem;
+            font-weight: bold;
+            color: #fff;
+            border-bottom: 1px solid #202225;
+            text-align: center;
+        }
+
+        .sidebar-content {
+            padding: 15px;
+            flex-grow: 1;
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+            overflow: hidden;
+        }
+
+        .create-room-box {
+            background: #202225;
+            padding: 12px;
+            border-radius: 6px;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .create-room-box input {
+            padding: 8px 10px;
+            background: #36393f;
+            border: 1px solid #202225;
+            color: #fff;
+            border-radius: 4px;
+            outline: none;
+            font-size: 0.8rem;
+        }
+
+        .room-btn {
+            padding: 8px;
+            background: #7289da;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-weight: bold;
+            font-size: 0.85rem;
+            transition: background 0.2s;
+        }
+        .room-btn:hover { background: #677bc4; }
+
+        .rooms-list-section {
+            flex-grow: 1;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        .rooms-list-section h4 { margin: 0 0 10px 0; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.5px; color: #8e9297; }
+        
+        .rooms-scroll {
+            flex-grow: 1;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+
+        .room-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 8px 10px;
+            background: transparent;
+            border-radius: 4px;
+            font-size: 0.9rem;
+            color: #8e9297;
+            cursor: pointer;
+            transition: background 0.1s, color 0.1s;
+        }
+        .room-item:hover { background: #34373c; color: #dcddde; }
+        .room-item.active { background: #393c43; color: #fff; font-weight: 500; }
+        .lock-icon { font-size: 0.7rem; color: #b9bbbe; background: #202225; padding: 2px 6px; border-radius: 3px; }
+
+        /* MAIN CHAT INTERFACE */
+        .chat-container {
+            flex-grow: 1;
+            display: flex;
+            flex-direction: column;
+            background: #36393f;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .header { 
+            background: #36393f; 
+            color: white; 
+            padding: 15px; 
+            font-size: 1rem; 
+            font-weight: bold; 
+            display: flex; 
+            justify-content: space-between; 
+            align-items: center; 
+            z-index: 5;
+            border-bottom: 1px solid #202225;
+        }
+        
+        .header-left {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+            color: #fff;
+        }
+
+        .del-room-btn {
+            background-color: #f04747;
+            color: white;
+            border: none;
+            padding: 5px 12px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 0.8rem;
+            font-weight: bold;
+            transition: background 0.2s;
+        }
+        .del-room-btn:hover { background-color: #d83c3e; }
+
+        #chat-box { 
+            flex-grow: 1; 
+            overflow-y: auto; 
+            padding: 20px; 
+            display: flex; 
+            flex-direction: column; 
+            gap: 16px; 
+            background-color: #36393f; 
+            z-index: 5; 
+        }
+        
+        .msg { 
+            display: flex; 
+            flex-direction: column;
+            max-width: 85%; 
+            word-wrap: break-word; 
+            color: #dcddde;
+            font-size: 0.95rem;
+        }
+        .msg.sent { align-self: flex-end; text-align: right; }
+        .msg.received { align-self: flex-start; text-align: left; }
+        
+        .msg img {
+            max-width: 100%;
+            max-height: 250px;
+            border-radius: 4px;
+            margin-top: 5px;
+            display: block;
+        }
+
+        .msg.system { 
+            background: #2f3136; 
+            align-self: center; 
+            font-size: 0.85rem; 
+            color: #b9bbbe; 
+            font-style: italic; 
+            padding: 6px 15px;
+            border-radius: 15px;
+            max-width: 90%; 
+            text-align: center;
+            border: 1px solid #202225;
+        }
+        
+        .user { font-size: 0.85rem; color: #fff; font-weight: 600; margin-bottom: 4px; }
+        .msg.sent .user { color: #7289da; }
+        
+        /* CONTROLS & BOXES */
+        .controls { display: flex; padding: 20px; background: #36393f; gap: 12px; align-items: flex-end; z-index: 5; }
+        #username { padding: 10px; border: none; border-radius: 8px; outline: none; width: 15%; text-align: center; background: #2f3136; color: #fff; font-size: 0.9rem; }
+        
+        #message { 
+            flex-grow: 1; 
+            min-height: 22px; 
+            max-height: 120px; 
+            overflow-y: auto; 
+            padding: 10px 15px; 
+            border: none; 
+            border-radius: 8px; 
+            outline: none; 
+            background: #40444b;
+            color: #dcddde;
+            white-space: pre-wrap; 
+            word-break: break-word;
+            font-size: 0.9rem;
+        }
+        #message img { max-height: 60px; border-radius: 4px; margin: 2px; vertical-align: middle; }
+        #message[placeholder]:empty:before { content: attr(placeholder); color: #72767d; }
+
+        .send-btn { padding: 10px 20px; background: #43b581; color: white; border: none; border-radius: 8px; cursor: pointer; font-weight: bold; height: 42px; }
+        .send-btn:hover { background: #3ca374; }
+        #status { font-size: 0.8rem; color: #72767d; }
+
+        /* OVERLAY PANEL: Data Lobby Monitor */
+        .lobby-vault-panel {
+            position: absolute;
+            top: 0;
+            right: -260px; 
+            width: 240px;
+            height: 100%;
+            background: #2f3136;
+            box-shadow: -3px 0 10px rgba(0,0,0,0.3);
+            transition: right 0.3s cubic-bezier(0.1, 0.8, 0.25, 1);
+            z-index: 20;
+            display: flex;
+            flex-direction: column;
+            border-left: 1px solid #202225;
+        }
+
+        .lobby-vault-panel.visible { right: 0; }
+        .vault-header { background-color: #202225; color: #fff; padding: 15px; font-size: 0.9rem; font-weight: bold; text-align: center; letter-spacing: 0.5px; text-transform: uppercase; color: #b9bbbe; }
+        .vault-body { flex-grow: 1; padding: 15px; overflow-y: auto; background-color: #2f3136; display: flex; flex-direction: column; gap: 10px; }
+        .vault-item { background: #36393f; border: 1px solid #202225; padding: 10px; border-radius: 6px; }
+        .vault-name { font-weight: bold; color: #fff; font-size: 0.9rem; margin-bottom: 4px; word-wrap: break-word; }
+        .vault-pin { font-family: monospace; background: #2f3136; color: #43b581; padding: 2px 6px; border-radius: 4px; font-size: 0.85rem; display: inline-block; font-weight: bold; }
+
+        /* NEW: ACTIVE SITE USERS BAR */
+        .users-sidebar {
+            width: 200px;
+            background-color: #2f3136;
+            border-left: 1px solid #202225;
+            color: #dcddde;
+            display: flex;
+            flex-direction: column;
+            z-index: 10;
+        }
+        .users-sidebar-header {
+            background-color: #2f3136;
+            padding: 15px;
+            font-size: 0.85rem;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            font-weight: bold;
+            color: #8e9297;
+            border-bottom: 1px solid #202225;
+            text-align: left;
+        }
+        .users-scroll-container {
+            flex-grow: 1;
+            padding: 15px;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+        .user-status-item {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            font-size: 0.9rem;
+            color: #b9bbbe;
+        }
+        .status-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background-color: #43b581;
+        }
+        .user-name-text {
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            max-width: 150px;
+        }
+    </style>
+</head>
+<body>
+
+<div class="app-container">
+    <div class="discord-left-bar">
+        <div class="discord-icon-btn" onclick="switchRoom('global')" title="Global Workspace Server">🌐</div>
+        
+        <div class="voice-panel-box">
+            <div class="voice-title">Voice</div>
+            <button id="voice-toggle-io" class="voice-action-btn" onclick="toggleVoiceConnection()" title="Join/Leave Audio Channel">📞</button>
+            <button id="voice-mute-io" class="voice-action-btn" onclick="toggleVoiceMute()" title="Mute/Unmute Mic" style="display:none;">🎙️</button>
+            
+            <div id="voice-connected-list" class="voice-users-list"></div>
+        </div>
+    </div>
+
+    <div class="sidebar">
+        <div class="sidebar-header">Text Channels</div>
+        <div class="sidebar-content">
+            
+            <div class="create-room-box">
+                <input type="text" id="new-room-name" placeholder="Channel Name" maxlength="20">
+                <input type="text" id="new-room-pin" placeholder="5-Digit PIN" maxlength="5" oninput="this.value = this.value.replace(/[^0-9]/g, '')">
+                <button class="room-btn" onclick="createNewRoom()">Create Channel</button>
+            </div>
+            
+            <div class="rooms-list-section">
+                <h4>Text Channels</h4>
+                <div id="rooms-scroll-container" class="rooms-scroll">
+                    <div id="item_global" class="room-item active" onclick="switchRoom('global')">
+                        <span># global-lobby</span>
+                        <span class="lock-icon" style="background:none; color:#43b581;">Open</span>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <div class="chat-container">
+        <div class="header">
+            <div class="header-left">
+                <span id="current-room-title"># global-lobby</span>
+                <button id="delete-room-action" class="del-room-btn" style="display: none;" onclick="deleteCurrentRoomConfirm()">Delete Room</button>
+            </div>
+            <div id="status">Linking to Network Node...</div>
+        </div>
+        <div id="chat-box"></div>
+
+        <div class="controls">
+            <input type="text" id="username" placeholder="User" value="User" onchange="broadcastIdentityHeartbeat()">
+            <div id="message" contenteditable="true" placeholder="Message #channel..."></div>
+            <button class="send-btn" onclick="sendMessage()">Send</button>
+        </div>
+
+        <div id="lobby-vault" class="lobby-vault-panel">
+            <div class="vault-header">🔑 Directory Registry</div>
+            <div id="vault-body-container" class="vault-body"></div>
+        </div>
+    </div>
+
+    <div class="users-sidebar">
+        <div class="users-sidebar-header">Active Users (<span id="user-count">0</span>)</div>
+        <div id="users-scroll-container" class="users-scroll-container"></div>
+    </div>
+</div>
+
+<script>
+    const chatBox = document.getElementById('chat-box');
+    const statusDiv = document.getElementById('status');
+    const roomsScrollContainer = document.getElementById('rooms-scroll-container');
+    const currentRoomTitle = document.getElementById('current-room-title');
+    const deleteRoomAction = document.getElementById('delete-room-action');
+    const messageInput = document.getElementById('message');
+    const lobbyVault = document.getElementById('lobby-vault');
+    const vaultBodyContainer = document.getElementById('vault-body-container');
+    const voiceToggleIo = document.getElementById('voice-toggle-io');
+    const voiceMuteIo = document.getElementById('voice-mute-io');
+    const voiceConnectedList = document.getElementById('voice-connected-list');
+    const usersScrollContainer = document.getElementById('users-scroll-container');
+    const userCountSpan = document.getElementById('user-count');
+
+    // CROSS-NETWORK SEPARATION
+    const UNIQUE_APP_HASH = btoa(window.location.hostname).substring(0, 8) || "default_wan_node";
+    const BASE_TOPIC = `wan_chat_network_platform/${UNIQUE_APP_HASH}/channels`;
+    const DIRECTORY_TOPIC = `${BASE_TOPIC}/global_directory`; 
+    const PRESENCE_TOPIC = `${BASE_TOPIC}/global_presence`;
+
+    const myClientId = 'client_' + Math.random().toString(16).substr(2, 8);
+
+    let currentRoomId = 'global';
+    let knownRooms = {
+        'global': { roomId: 'global', name: 'global-lobby', pin: 'None', isPrivate: false, creator: 'system' }
+    };
+    let localUnlockedRooms = { 'global': true };
+    let chatHistories = { 'global': [] }; 
+
+    let globalMutedClientIds = []; 
+    let knownUsersRegistry = {};
+    let serverBannedRegistries = {};
+    let realSecretText = "";
+
+    // Active Global Presence States
+    let activeSiteUsers = {};
+
+    // Voice Calling States
+    let inVoiceCall = false;
+    let voiceMuted = false;
+    let localAudioStream = null;
+    let voiceRecorder = null;
+    let voiceUsers = {};
+    let audioPlaybackQueue = [];
+    let isPlayingAudio = false;
+
+    // Connect securely over standard WebSockets Secure (WSS) port 8884
+    const client = mqtt.connect('wss://broker.hivemq.com:8884/mqtt');
+
+    // Returns the topic schema specific to the current active text lobby
+    function getLobbyVoiceTopic() {
+        return `${BASE_TOPIC}/audio_stream_pipe/${currentRoomId}`;
+    }
+
+    client.on('connect', () => {
+        statusDiv.innerText = "● Live Network Active";
+        statusDiv.style.color = "#43b581";
+        
+        client.subscribe(`${BASE_TOPIC}/room/global`);
+        client.subscribe(DIRECTORY_TOPIC);
+        client.subscribe(PRESENCE_TOPIC);
+        
+        // Dynamically listen to the starting channel's specific voice pipeline
+        client.subscribe(getLobbyVoiceTopic());
+        
+        // Initial ping and sync configurations
+        broadcastIdentityHeartbeat();
+
+        setInterval(announceRoomsList, 4000);
+        setInterval(broadcastIdentityHeartbeat, 3000);
+        setInterval(purgeDeadVoiceUsers, 5000);
+        setInterval(purgeDeadSiteUsers, 6000);
+    });
+
+    client.on('error', (err) => {
+        statusDiv.innerText = "● Network Offline Fault";
+        statusDiv.style.color = "#f04747";
+        console.error("MQTT Network Error: ", err);
+    });
+
+    client.on('message', (topic, payload) => {
+        try {
+            const payloadString = payload.toString();
+
+            if (topic === DIRECTORY_TOPIC) {
+                const data = JSON.parse(payloadString);
+                handleDirectoryUpdate(data);
+                return;
+            } 
+            
+            if (topic === PRESENCE_TOPIC) {
+                const data = JSON.parse(payloadString);
+                handlePresenceUpdate(data);
+                return;
+            }
+
+            if (topic.startsWith(`${BASE_TOPIC}/room/`)) {
+                const targetRoom = topic.replace(`${BASE_TOPIC}/room/`, '');
+                const data = JSON.parse(payloadString);
+                handleIncomingMessage(targetRoom, data);
+                return;
+            }
+
+            // Fallback match to catch lobby-specific incoming voice packets
+            if (topic === getLobbyVoiceTopic()) {
+                handleIncomingVoicePayload(payloadString);
+            }
+        } catch (e) {
+            console.error("Payload route processing fault:", e);
+        }
+    });
+
+    function broadcastIdentityHeartbeat() {
+        const userInput = document.getElementById('username');
+        const currentName = userInput ? userInput.value.trim() : 'User';
+        
+        if (client.connected) {
+            // General room messaging context update
+            client.publish(`${BASE_TOPIC}/room/${currentRoomId}`, JSON.stringify({
+                type: 'sys-identity-heartbeat',
+                clientId: myClientId,
+                user: currentName
+            }));
+
+            // Global active users tracking heartbeat
+            client.publish(PRESENCE_TOPIC, JSON.stringify({
+                clientId: myClientId,
+                user: currentName
+            }));
+
+            // Dispatch heartbeat to the unique voice stream if active
+            if (inVoiceCall) {
+                const voiceHeartbeat = {
+                    type: 'voice-heartbeat',
+                    clientId: myClientId,
+                    user: currentName,
+                    muted: voiceMuted
+                };
+                client.publish(getLobbyVoiceTopic(), JSON.stringify(voiceHeartbeat));
+            }
+        }
+    }
+
+    /* PRESENCE MECHANICS (ACTIVE SITE USERS) */
+    function handlePresenceUpdate(data) {
+        if (!data.clientId || !data.user) return;
+        
+        activeSiteUsers[data.clientId] = {
+            user: data.user,
+            lastSeen: Date.now()
+        };
+        renderActiveSiteUsers();
+    }
+
+    function purgeDeadSiteUsers() {
+        const timeoutThreshold = Date.now() - 8000; // Drop users if silent for 8+ seconds
+        let changed = false;
+        
+        Object.keys(activeSiteUsers).forEach(id => {
+            if (activeSiteUsers[id].lastSeen < timeoutThreshold) {
+                delete activeSiteUsers[id];
+                changed = true;
+            }
+        });
+        
+        if (changed) {
+            renderActiveSiteUsers();
+        }
+    }
+
+    function renderActiveSiteUsers() {
+        usersScrollContainer.innerHTML = '';
+        const usersArray = Object.values(activeSiteUsers);
+        userCountSpan.innerText = usersArray.length;
+
+        usersArray.forEach(userData => {
+            const userMarkup = `
+                <div class="user-status-item">
+                    <div class="status-dot"></div>
+                    <div class="user-name-text" title="${userData.user}">${userData.user}</div>
+                </div>
+            `;
+            usersScrollContainer.innerHTML += userMarkup;
+        });
+    }
+
+    /* REAL-TIME TEXT MASKING PROCESSOR */
+    messageInput.addEventListener('input', (e) => {
+        let currentDisplay = messageInput.innerText;
+
+        if (currentDisplay.startsWith('(***)')) {
+            let secretPart = currentDisplay.substring(5);
+            
+            if (secretPart.length < realSecretText.length) {
+                realSecretText = realSecretText.substring(0, secretPart.length);
+            } else if (secretPart.length > realSecretText.length) {
+                let addedChars = secretPart.substring(realSecretText.length);
+                if (!addedChars.split('').every(c => c === '*')) {
+                    realSecretText += addedChars;
+                }
+            }
+
+            let maskedOutput = "(***)" + "*".repeat(realSecretText.length);
+            
+            if (currentDisplay !== maskedOutput) {
+                messageInput.innerText = maskedOutput;
+                
+                let range = document.createRange();
+                let sel = window.getSelection();
+                range.selectNodeContents(messageInput);
+                range.collapse(false); 
+                sel.removeAllRanges();
+                sel.addRange(range);
+            }
+        } else {
+            realSecretText = "";
+        }
+    });
+
+    /* ROOM DIRECTORY & MANAGEMENT ENGINE */
+    function createNewRoom() {
+        const nameInp = document.getElementById('new-room-name');
+        const pinInp = document.getElementById('new-room-pin');
+        
+        let rName = nameInp.value.trim().toLowerCase().replace(/\s+/g, '-');
+        const rPin = pinInp.value.trim();
+
+        if (!rName) { alert("Please input a valid Channel Name."); return; }
+        if (rPin.length !== 5) { alert("PIN must be exactly 5 numeric digits."); return; }
+
+        const generatedId = 'room_' + Math.random().toString(36).substr(2, 6);
+        
+        const payload = {
+            action: 'create',
+            roomId: generatedId,
+            name: rName,
+            pin: rPin,
+            isPrivate: true,
+            creator: myClientId
+        };
+
+        if (!chatHistories[generatedId]) chatHistories[generatedId] = [];
+        serverBannedRegistries[generatedId] = [];
+
+        knownRooms[generatedId] = payload;
+        localUnlockedRooms[generatedId] = true; 
+        
+        client.subscribe(`${BASE_TOPIC}/room/${generatedId}`, () => {
+            client.publish(DIRECTORY_TOPIC, JSON.stringify(payload));
+            switchRoom(generatedId);
+            updateVaultDisplay();
+        });
+        
+        nameInp.value = '';
+        pinInp.value = '';
+    }
+
+    function announceRoomsList() {
+        Object.keys(knownRooms).forEach(id => {
+            if (id === 'global') return;
+            const payload = { ...knownRooms[id], action: 'create' };
+            client.publish(DIRECTORY_TOPIC, JSON.stringify(payload));
+        });
+    }
+
+    function handleDirectoryUpdate(roomData) {
+        if (roomData.action === 'delete') {
+            if (knownRooms[roomData.roomId]) {
+                delete knownRooms[roomData.roomId];
+                delete chatHistories[roomData.roomId];
+                delete serverBannedRegistries[roomData.roomId];
+                client.unsubscribe(`${BASE_TOPIC}/room/${roomData.roomId}`);
+                
+                if (currentRoomId === roomData.roomId) {
+                    alert("This private room has been closed.");
+                    switchRoom('global');
+                } else {
+                    renderSidebarRooms();
+                }
+                updateVaultDisplay();
+            }
+            return;
+        }
+
+        if (knownRooms[roomData.roomId]) return; 
+        
+        knownRooms[roomData.roomId] = roomData;
+        if (!chatHistories[roomData.roomId]) chatHistories[roomData.roomId] = [];
+        if (!serverBannedRegistries[roomData.roomId]) serverBannedRegistries[roomData.roomId] = [];
+
+        client.subscribe(`${BASE_TOPIC}/room/${roomData.roomId}`);
+        renderSidebarRooms();
+        updateVaultDisplay();
+    }
+
+    function deleteCurrentRoomConfirm() {
+        const roomToDelete = knownRooms[currentRoomId];
+        if (!roomToDelete || currentRoomId === 'global') return;
+
+        if (confirm(`Are you sure you want to permanently close "${roomToDelete.name}"?`)) {
+            executeRoomDeletion();
+        }
+    }
+
+    function executeRoomDeletion() {
+        const closurePayload = {
+            action: 'delete',
+            roomId: currentRoomId
+        };
+
+        client.publish(DIRECTORY_TOPIC, JSON.stringify(closurePayload));
+        
+        const targetId = currentRoomId;
+        delete knownRooms[targetId];
+        delete chatHistories[targetId];
+        delete serverBannedRegistries[targetId];
+        client.unsubscribe(`${BASE_TOPIC}/room/${targetId}`);
+        
+        switchRoom('global');
+        updateVaultDisplay();
+    }
+
+    function renderSidebarRooms() {
+        roomsScrollContainer.innerHTML = `
+            <div id="item_global" class="room-item ${currentRoomId === 'global' ? 'active' : ''}" onclick="switchRoom('global')">
+                <span># global-lobby</span>
+                <span class="lock-icon" style="background:none; color:#43b581;">Open</span>
+            </div>
+        `;
+
+        Object.keys(knownRooms).forEach(id => {
+            if (id === 'global') return;
+            
+            const room = knownRooms[id];
+            const isUnlocked = localUnlockedRooms[id] ? '🔓' : '🔒';
+            const isActive = currentRoomId === id ? 'active' : '';
+            
+            roomsScrollContainer.innerHTML += `
+                <div id="item_${id}" class="room-item ${isActive}" onclick="switchRoom('${id}')">
+                    <span># ${room.name}</span>
+                    <span class="lock-icon">${isUnlocked} PIN</span>
+                </div>
+            `;
+        });
+    }
+
+    function updateVaultDisplay() {
+        vaultBodyContainer.innerHTML = '';
+        Object.keys(knownRooms).forEach(id => {
+            const room = knownRooms[id];
+            const itemHTML = `
+                <div class="vault-item">
+                    <div class="vault-name">${id === 'global' ? '# ' : '# '}${room.name}</div>
+                    <div>PIN: <span class="vault-pin">${room.pin || 'None'}</span></div>
+                </div>
+            `;
+            vaultBodyContainer.innerHTML += itemHTML;
+        });
+    }
+
+    function switchRoom(roomId) {
+        const targetRoom = knownRooms[roomId];
+        if (!targetRoom) return;
+
+        if (serverBannedRegistries[roomId] && serverBannedRegistries[roomId].includes(myClientId)) {
+            alert(`Access Denied: You are blocked from entry to "${targetRoom.name}".`);
+            return;
+        }
+        
+        if (targetRoom.isPrivate && !localUnlockedRooms[roomId]) {
+            const userInputPin = prompt(`Enter the 5-Digit PIN to access "${targetRoom.name}":`);
+            if (userInputPin === null) return; 
+            
+            if (userInputPin !== targetRoom.pin) {
+                alert("Incorrect PIN! Access denied.");
+                return;
+            }
+            localUnlockedRooms[roomId] = true;
+        }
+
+        // --- SUB-TOPIC HOPPING PROTOCOL FOR LOBBY SPECIFIC CALLS ---
+        const oldVoiceTopic = getLobbyVoiceTopic();
+        
+        // Notify previous peers of disconnect from voice stream if active
+        if (inVoiceCall && client.connected) {
+            client.publish(oldVoiceTopic, JSON.stringify({ type: 'voice-disconnect', clientId: myClientId }));
+        }
+
+        // Unsubscribe from previous room audio
+        if (client.connected) {
+            client.unsubscribe(oldVoiceTopic);
+        }
+
+        currentRoomId = roomId;
+        currentRoomTitle.innerText = (roomId === 'global' ? '' : '🔒 ') + '# ' + targetRoom.name;
+        messageInput.setAttribute('placeholder', `Message #` + targetRoom.name);
+        
+        if (roomId !== 'global') {
+            deleteRoomAction.style.display = 'inline-block';
+        } else {
+            deleteRoomAction.style.display = 'none';
+        }
+
+        // Clear local cache lists of active talkers from the old room layout
+        voiceUsers = {};
+        audioPlaybackQueue = [];
+        renderVoiceUsersWidget();
+
+        // Subscribe to newly selected text room audio pipe
+        if (client.connected) {
+            client.subscribe(getLobbyVoiceTopic());
+        }
+
+        // If you had your mic open, instantly re-announce voice state inside new lobby pipe
+        if (inVoiceCall) {
+            broadcastIdentityHeartbeat();
+        }
+
+        renderSidebarRooms();
+        reloadChatBoxDisplay();
+    }
+
+    /* MQTT VOICE ENGINE INTERFACE */
+    async function toggleVoiceConnection() {
+        if (!inVoiceCall) {
+            try {
+                localAudioStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                inVoiceCall = true;
+                voiceToggleIo.innerText = "❌";
+                voiceToggleIo.classList.add('active-call');
+                voiceMuteIo.style.display = 'inline-flex';
+                
+                startVoiceRecording();
+                broadcastIdentityHeartbeat();
+            } catch (err) {
+                alert("Audio Pipeline Access Denied: Hardware resources not recovered.");
+                console.error(err);
+            }
+        } else {
+            stopVoiceCallSession();
+        }
+    }
+
+    function toggleVoiceMute() {
+        if (!inVoiceCall) return;
+        voiceMuted = !voiceMuted;
+        if (voiceMuted) {
+            voiceMuteIo.innerText = "🔇";
+            voiceMuteIo.classList.add('muted');
+        } else {
+            voiceMuteIo.innerText = "🎙️";
+            voiceMuteIo.classList.remove('muted');
+        }
+        broadcastIdentityHeartbeat();
+    }
+
+    function startVoiceRecording() {
+        if (!localAudioStream) return;
+        voiceRecorder = new MediaRecorder(localAudioStream);
+        
+        voiceRecorder.ondataavailable = async (e) => {
+            if (e.data.size > 0 && client.connected && !voiceMuted) {
+                const reader = new FileReader();
+                reader.onloadend = () => {
+                    const base64Audio = reader.result.split(',')[1];
+                    const audioPayload = {
+                        type: 'voice-raw-stream',
+                        clientId: myClientId,
+                        audio: base64Audio
+                    };
+                    client.publish(getLobbyVoiceTopic(), JSON.stringify(audioPayload));
+                };
+                reader.readAsDataURL(e.data);
+            }
+        };
+
+        // Slice audio records systematically every 250ms
+        voiceRecorder.start(250);
+    }
+
+    function stopVoiceCallSession() {
+        inVoiceCall = false;
+        voiceToggleIo.innerText = "📞";
+        voiceToggleIo.classList.remove('active-call');
+        voiceMuteIo.style.display = 'none';
+        
+        if (voiceRecorder && voiceRecorder.state !== 'inactive') {
+            voiceRecorder.stop();
+        }
+        if (localAudioStream) {
+            localAudioStream.getTracks().forEach(track => track.stop());
+        }
+        
+        if (client.connected) {
+            client.publish(getLobbyVoiceTopic(), JSON.stringify({ type: 'voice-disconnect', clientId: myClientId }));
+        }
+        
+        delete voiceUsers[myClientId];
+        renderVoiceUsersWidget();
+    }
+
+    function handleIncomingVoicePayload(payloadStr) {
+        try {
+            const data = JSON.parse(payloadStr);
+            
+            if (data.type === 'voice-heartbeat') {
+                voiceUsers[data.clientId] = {
+                    user: data.user,
+                    muted: data.muted,
+                    lastSeen: Date.now(),
+                    isTalking: false
+                };
+                renderVoiceUsersWidget();
+            }
+
+            if (data.type === 'voice-disconnect') {
+                delete voiceUsers[data.clientId];
+                renderVoiceUsersWidget();
+            }
+
+            if (data.type === 'voice-raw-stream' && data.clientId !== myClientId) {
+                if (voiceUsers[data.clientId]) {
+                    voiceUsers[data.clientId].isTalking = true;
+                    voiceUsers[data.clientId].lastSeen = Date.now();
+                    renderVoiceUsersWidget();
+                    
+                    setTimeout(() => {
+                        if (voiceUsers[data.clientId]) {
+                            voiceUsers[data.clientId].isTalking = false;
+                            renderVoiceUsersWidget();
+                        }
+                    }, 400);
+                }
+                
+                if (inVoiceCall) {
+                    audioPlaybackQueue.push(data.audio);
+                    processAudioPlaybackQueue();
+                }
+            }
+        } catch(e){}
+    }
+
+    function processAudioPlaybackQueue() {
+        if (isPlayingAudio || audioPlaybackQueue.length === 0) return;
+        isPlayingAudio = true;
+
+        const base64Data = audioPlaybackQueue.shift();
+        const audioUrl = "data:audio/webm;base64," + base64Data;
+        const audio = new Audio(audioUrl);
+        
+        audio.onended = () => {
+            isPlayingAudio = false;
+            processAudioPlaybackQueue();
+        };
+        audio.onerror = () => {
+            isPlayingAudio = false;
+            processAudioPlaybackQueue();
+        };
+        
+        audio.play().catch(() => {
+            isPlayingAudio = false;
+            processAudioPlaybackQueue();
+        });
+    }
+
+    function purgeDeadVoiceUsers() {
+        const threshold = Date.now() - 7000;
+        let changed = false;
+        Object.keys(voiceUsers).forEach(id => {
+            if (voiceUsers[id].lastSeen < threshold) {
+                delete voiceUsers[id];
+                changed = true;
+            }
+        });
+        if (changed) renderVoiceUsersWidget();
+    }
+
+    function renderVoiceUsersWidget() {
+        voiceConnectedList.innerHTML = '';
+        Object.keys(voiceUsers).forEach(id => {
+            const userObj = voiceUsers[id];
+            let statusClass = userObj.isTalking ? 'talking' : '';
+            let label = userObj.user.substring(0, 5) + (userObj.muted ? ' 🔇' : '');
+            
+            voiceConnectedList.innerHTML += `<div class="voice-user-tag ${statusClass}" title="${userObj.user}">${label}</div>`;
+        });
+    }
+
+    /* TEXT & IMAGE DISPATCH PROTOCOLS */
+    function handleIncomingMessage(roomId, data) {
+        if (data.clientId && data.user) {
+            knownUsersRegistry[data.user.toLowerCase()] = data.clientId;
+        }
+
+        if (data.type === 'sys-identity-ping-request') {
+            broadcastIdentityHeartbeat();
+            return;
+        }
+
+        if (data.type === 'sys-identity-heartbeat') {
+            return; 
+        }
+
+        if (data.type === 'sys-mute-action') {
+            if (!globalMutedClientIds.includes(data.targetId)) {
+                globalMutedClientIds.push(data.targetId);
+            }
+            return;
+        }
+        if (data.type === 'sys-unmute-action') {
+            const idx = globalMutedClientIds.indexOf(data.targetId);
+            if (idx !== -1) {
+                globalMutedClientIds.splice(idx, 1);
+            }
+            return;
+        }
+
+        if (data.type === 'sys-block-action') {
+            if (!serverBannedRegistries[roomId]) serverBannedRegistries[roomId] = [];
+            if (!serverBannedRegistries[roomId].includes(data.targetId)) {
+                serverBannedRegistries[roomId].push(data.targetId);
+            }
+            
+            if (data.targetId === myClientId && currentRoomId === roomId) {
+                alert("You have been disconnected from this session.");
+                localUnlockedRooms[roomId] = false; 
+                switchRoom('global');
+            }
+            return;
+        }
+
+        if (data.type === 'sys-unblock-action') {
+            if (serverBannedRegistries[roomId]) {
+                const idx = serverBannedRegistries[roomId].indexOf(data.targetId);
+                if (idx !== -1) {
+                    serverBannedRegistries[roomId].splice(idx, 1);
+                }
+            }
+            return;
+        }
+
+        if (!chatHistories[roomId]) {
+            chatHistories[roomId] = [];
+        }
+        
+        chatHistories[roomId].push(data);
+
+        if (currentRoomId === roomId) {
+            renderSingleMessage(data);
+        }
+    }
+
+    function reloadChatBoxDisplay() {
+        chatBox.innerHTML = '';
+        const currentHistory = chatHistories[currentRoomId] || [];
+        currentHistory.forEach(data => renderSingleMessage(data));
+    }
+
+    function renderSingleMessage(data) {
+        if (data.type === 'command' && data.text === '/clear') {
+            chatBox.innerHTML = ''; 
+            const notice = document.createElement('div');
+            notice.classList.add('msg', 'system');
+            notice.innerText = `Chat history cleared by ${data.user}`;
+            chatBox.appendChild(notice);
+            
+            setTimeout(() => {
+                notice.style.opacity = '0'; 
+                setTimeout(() => notice.remove(), 300); 
+            }, 1000); 
+            return;
+        }
+
+        if (data.type === 'sys-error') {
+            const notice = document.createElement('div');
+            notice.classList.add('msg', 'system');
+            notice.style.background = '#f04747';
+            notice.style.color = '#fff';
+            notice.innerText = data.text;
+            chatBox.appendChild(notice);
+            chatBox.scrollTop = chatBox.scrollHeight;
+            return;
+        }
+
+        if (data.type === 'sys-temp-error') {
+            const notice = document.createElement('div');
+            notice.classList.add('msg', 'system');
+            notice.style.background = '#f04747';
+            notice.style.color = '#fff';
+            notice.innerText = data.text;
+            chatBox.appendChild(notice);
+            chatBox.scrollTop = chatBox.scrollHeight;
+            
+            setTimeout(() => {
+                notice.style.transition = 'opacity 0.5s ease';
+                notice.style.opacity = '0';
+                setTimeout(() => notice.remove(), 500);
+            }, 2000);
+            return;
+        }
+
+        if (data.type === 'sys-success-temp') {
+            const notice = document.createElement('div');
+            notice.classList.add('msg', 'system');
+            notice.style.background = '#43b581';
+            notice.style.color = '#fff';
+            notice.innerText = data.text;
+            chatBox.appendChild(notice);
+            chatBox.scrollTop = chatBox.scrollHeight;
+            
+            setTimeout(() => {
+                notice.style.transition = 'opacity 0.4s ease';
+                notice.style.opacity = '0';
+                setTimeout(() => notice.remove(), 400);
+            }, 1000);
+            return;
+        }
+
+        const msgElement = document.createElement('div');
+        msgElement.classList.add('msg');
+        
+        if (data.clientId === myClientId) {
+            msgElement.classList.add('sent');
+            msgElement.innerHTML = `<span class="user">You</span>${data.text}`;
+        } else {
+            msgElement.classList.add('received');
+            msgElement.innerHTML = `<span class="user">${data.user}</span>${data.text}`;
+        }
+        
+        chatBox.appendChild(msgElement);
+        chatBox.scrollTop = chatBox.scrollHeight;
+    }
+
+    function sendMessage() {
+        const userInput = document.getElementById('username');
+        let text = messageInput.innerHTML.trim();
+        let plainText = messageInput.innerText.trim();
+        const username = userInput.value || 'Anonymous';
+
+        if (plainText === '') return;
+
+        if (globalMutedClientIds.includes(myClientId)) {
+            messageInput.innerHTML = ''; 
+            realSecretText = "";
+            renderSingleMessage({ type: 'sys-temp-error', text: "Messaging currently disabled for your client profile." });
+            return;
+        }
+
+        let isMaskedMessage = false;
+        if (plainText.startsWith('(***)')) {
+            isMaskedMessage = true;
+            plainText = realSecretText;
+            text = "*".repeat(realSecretText.length);
+        }
+
+        const normalizedText = plainText.toLowerCase().replace(/\s+/g, ' ');
+
+        if (!isMaskedMessage) {
+            if (normalizedText.startsWith('/mute ')) {
+                messageInput.innerHTML = '';
+                const targetMuteUser = plainText.substring(6).trim();
+                if (!targetMuteUser) {
+                    renderSingleMessage({ type: 'sys-error', text: "Error: Please specify a target alias." });
+                    return;
+                }
+                if (targetMuteUser.toLowerCase() === username.toLowerCase()) {
+                    renderSingleMessage({ type: 'sys-error', text: "Error: Self modification restricted." });
+                    return;
+                }
+                
+                client.publish(`${BASE_TOPIC}/room/${currentRoomId}`, JSON.stringify({ type: 'sys-identity-ping-request' }));
+
+                setTimeout(() => {
+                    const discoveredId = knownUsersRegistry[targetMuteUser.toLowerCase()];
+                    if (!discoveredId) {
+                        renderSingleMessage({ type: 'sys-error', text: `Error: Object trace for "${targetMuteUser}" missing.` });
+                        return;
+                    }
+                    
+                    client.publish(`${BASE_TOPIC}/room/${currentRoomId}`, JSON.stringify({
+                        type: 'sys-mute-action',
+                        targetId: discoveredId
+                    }));
+                    
+                    renderSingleMessage({ type: 'sys-success-temp', text: `Profile state updated.` });
+                }, 250);
+                return;
+            }
+
+            if (normalizedText.startsWith('/unmute ')) {
+                messageInput.innerHTML = '';
+                const targetUnmuteUser = plainText.substring(8).trim();
+                if (!targetUnmuteUser) {
+                    renderSingleMessage({ type: 'sys-error', text: "Error: Please specify target entry name." });
+                    return;
+                }
+                
+                client.publish(`${BASE_TOPIC}/room/${currentRoomId}`, JSON.stringify({ type: 'sys-identity-ping-request' }));
+
+                setTimeout(() => {
+                    const discoveredId = knownUsersRegistry[targetUnmuteUser.toLowerCase()];
+                    if (!discoveredId) {
+                        renderSingleMessage({ type: 'sys-error', text: `Error: Entry trace not recovered.` });
+                        return;
+                    }
+                    
+                    client.publish(`${BASE_TOPIC}/room/${currentRoomId}`, JSON.stringify({
+                        type: 'sys-unmute-action',
+                        targetId: discoveredId
+                    }));
+                    
+                    renderSingleMessage({ type: 'sys-success-temp', text: `Permissions reset successfully.` });
+                }, 250);
+                return;
+            }
+
+            if (normalizedText.startsWith('/block ')) {
+                messageInput.innerHTML = '';
+                
+                if (currentRoomId === 'global') {
+                    renderSingleMessage({ type: 'sys-error', text: "Error: Isolation rules cannot run inside global channels." });
+                    return;
+                }
+                
+                const targetBlockUser = plainText.substring(7).trim();
+                if (!targetBlockUser) {
+                    renderSingleMessage({ type: 'sys-error', text: "Error: Target value required." });
+                    return;
+                }
+
+                client.publish(`${BASE_TOPIC}/room/${currentRoomId}`, JSON.stringify({ type: 'sys-identity-ping-request' }));
+
+                setTimeout(() => {
+                    const discoveredId = knownUsersRegistry[targetBlockUser.toLowerCase()];
+                    if (!discoveredId) {
+                        renderSingleMessage({ type: 'sys-error', text: `Error: Address lookup failed.` });
+                        return;
+                    }
+
+                    client.publish(`${BASE_TOPIC}/room/${currentRoomId}`, JSON.stringify({
+                        type: 'sys-block-action',
+                        targetId: discoveredId
+                    }));
+                }, 250);
+                return;
+            }
+
+            if (normalizedText.startsWith('/unblock ')) {
+                messageInput.innerHTML = '';
+                
+                if (currentRoomId === 'global') {
+                    renderSingleMessage({ type: 'sys-error', text: "Error: Room isolation rules do not apply to the Global Lobby." });
+                    return;
+                }
+                
+                const targetUnblockUser = plainText.substring(9).trim();
+                if (!targetUnblockUser) {
+                    renderSingleMessage({ type: 'sys-error', text: "Error: Please specify target username to unblock." });
+                    return;
+                }
+
+                client.publish(`${BASE_TOPIC}/room/${currentRoomId}`, JSON.stringify({ type: 'sys-identity-ping-request' }));
+
+                setTimeout(() => {
+                    const discoveredId = knownUsersRegistry[targetUnblockUser.toLowerCase()];
+                    if (!discoveredId) {
+                        renderSingleMessage({ type: 'sys-error', text: `Error: Could not trace user identifier for "${targetUnblockUser}".` });
+                        return;
+                    }
+
+                    client.publish(`${BASE_TOPIC}/room/${currentRoomId}`, JSON.stringify({
+                        type: 'sys-unblock-action',
+                        targetId: discoveredId
+                    }));
+                    renderSingleMessage({ type: 'sys-success-temp', text: `User unblocked from session.` });
+                }, 250);
+                return;
+            }
+
+            if (normalizedText === '/delete lobby') {
+                messageInput.innerHTML = '';
+                
+                const currentRoomObj = knownRooms[currentRoomId];
+                if (!currentRoomObj || currentRoomId === 'global') {
+                    renderSingleMessage({ type: 'sys-error', text: "Error: Cannot delete the primary global lobby." });
+                    return;
+                }
+
+                executeRoomDeletion();
+                return;
+            }
+
+            if (normalizedText === '/lobby list show') {
+                messageInput.innerHTML = '';
+                updateVaultDisplay();
+                lobbyVault.classList.add('visible');
+                return;
+            }
+            if (normalizedText === '/lobby list hide') {
+                messageInput.innerHTML = '';
+                lobbyVault.classList.remove('visible');
+                return;
+            }
+        }
+
+        const payload = {
+            clientId: myClientId,
+            user: username,
+            text: text
+        };
+
+        if (plainText === '/clear' && !isMaskedMessage) {
+            payload.type = 'command';
+            payload.text = '/clear';
+            chatHistories[currentRoomId] = [];
+        } else {
+            payload.type = 'message';
+        }
+
+        client.publish(`${BASE_TOPIC}/room/${currentRoomId}`, JSON.stringify(payload));
+        messageInput.innerHTML = ''; 
+        realSecretText = ""; 
+    }
+
+    /* ATTACHMENT PASTING HANDLER */
+    messageInput.addEventListener('paste', (e) => {
+        const items = (e.clipboardData || e.originalEvent.clipboardData).items;
+        for (let i = 0; i < items.length; i++) {
+            if (items[i].type.indexOf('image') !== -1) {
+                e.preventDefault(); 
+                
+                if (globalMutedClientIds.includes(myClientId)) {
+                    renderSingleMessage({ type: 'sys-temp-error', text: "Operation rejected." });
+                    return;
+                }
+
+                const blob = items[i].getAsFile();
+                const reader = new FileReader();
+                reader.onload = (event) => {
+                    const img = document.createElement('img');
+                    img.src = event.target.result;
+                    messageInput.appendChild(img);
+                };
+                reader.readAsDataURL(blob);
+            }
+        }
+    });
+
+    messageInput.addEventListener('keypress', (e) => {
+        if (e.key === 'Enter' && !e.shiftKey) {
+            e.preventDefault(); 
+            sendMessage();
+        }
+    });
+
+    window.addEventListener('beforeunload', (event) => {
+        stopVoiceCallSession();
+        event.preventDefault();
+        event.returnValue = 'Disconnecting session confirmation?';
+    });
+
+    updateVaultDisplay();
+</script>
+
+</body>
+</html>
